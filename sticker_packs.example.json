@@ -1,0 +1,35 @@
+{
+  "_comment": "Copy this file to sticker_packs.json and fill in your pack data. file_unique_id values come from getStickerSet (https://core.telegram.org/bots/api#getstickerset).",
+
+  "default_pack": "my_pack",
+
+  "packs": {
+    "my_pack": {
+      "_comment": "From https://t.me/addstickers/<pack_name>",
+      "pack_name": "YourPackShortName",
+
+      "tags": {
+        "happy":    "AgADxxxxxxxxxxx1",
+        "sad":      "AgADxxxxxxxxxxx2",
+        "thinking": "AgADxxxxxxxxxxx3",
+        "ok":       "AgADxxxxxxxxxxx4",
+        "no":       "AgADxxxxxxxxxxx5"
+      },
+
+      "fallback": {
+        "ecstatic":  "happy",
+        "exhausted": "sad",
+        "pondering": "thinking"
+      }
+    },
+
+    "second_pack_example": {
+      "pack_name": "AnotherPackShortName",
+      "tags": {
+        "compacting": "AgADyyyyyyyyyyy1",
+        "deploying":  "AgADyyyyyyyyyyy2"
+      },
+      "fallback": {}
+    }
+  }
+}

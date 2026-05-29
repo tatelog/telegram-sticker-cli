@@ -1,0 +1,15 @@
+# Secrets — never commit
+.env
+.env.*
+*.env.local
+
+# User's pack data and runtime cache
+sticker_packs.json
+sticker_cache.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/

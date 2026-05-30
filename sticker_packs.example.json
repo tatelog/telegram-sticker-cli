@@ -1,5 +1,42 @@
 {
-  "_comment": "Copy this file to sticker_packs.json and fill in your pack data. file_unique_id values come from getStickerSet (https://core.telegram.org/bots/api#getstickerset).",
+  "_comment": "Copy this file to sticker_packs.json and fill in your data. file_unique_id values come from getStickerSet (https://core.telegram.org/bots/api#getstickerset).",
+
+  "_comment_token_source": "Optional. If omitted, the script reads TELEGRAM_BOT_TOKEN from the environment. With token_source set, it shells out to your secret manager. Examples below — uncomment / adapt one (rename the key by removing the leading underscore).",
+
+  "_token_source_env": {
+    "type": "env",
+    "name": "TELEGRAM_BOT_TOKEN"
+  },
+
+  "_token_source_bitwarden": {
+    "type": "command",
+    "command": "bw get item 'telegram-bot' --field token"
+  },
+
+  "_token_source_1password": {
+    "type": "command",
+    "command": "op read 'op://Personal/telegram-bot/token'"
+  },
+
+  "_token_source_aws_secrets_manager": {
+    "type": "command",
+    "command": "aws secretsmanager get-secret-value --secret-id telegram-bot --query SecretString --output text"
+  },
+
+  "_token_source_gopass": {
+    "type": "command",
+    "command": "gopass show -o telegram/bot/token"
+  },
+
+  "_token_source_macos_keychain": {
+    "type": "command",
+    "command": "security find-generic-password -s telegram-bot -w"
+  },
+
+  "_token_source_custom_script": {
+    "type": "command",
+    "command": "./fetch-telegram-token.sh"
+  },
 
   "default_pack": "my_pack",
 

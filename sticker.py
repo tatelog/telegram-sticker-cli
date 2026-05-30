@@ -23,8 +23,16 @@ cache once and retries.
 
 Configuration
 -------------
-- ``TELEGRAM_BOT_TOKEN`` env var. (No file I/O — caller's responsibility.)
-- ``sticker_packs.json`` next to this script. See ``sticker_packs.example.json``.
+Bot token resolution is pluggable. In order:
+
+1. ``TELEGRAM_BOT_TOKEN`` env var (simplest).
+2. ``token_source`` block in ``sticker_packs.json`` — runs an arbitrary
+   shell command and uses its stdout as the token. Lets you plug in any
+   secret manager (Bitwarden, 1Password, AWS Secrets Manager, gopass,
+   macOS Keychain, custom script, …) without baking knowledge of any one
+   of them into the script.
+
+See ``sticker_packs.example.json`` for ``token_source`` examples.
 
 Usage
 -----
@@ -37,6 +45,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -55,13 +64,61 @@ API = "https://api.telegram.org/bot{token}/{method}"
 # ---------------------------------------------------------------------------
 
 def load_token() -> str:
+    """Resolve the bot token from env var or a configured ``token_source``."""
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    if not token:
-        raise SystemExit(
-            "TELEGRAM_BOT_TOKEN env var not set.\n"
-            "Export it before running (or use a dotenv loader in your shell)."
-        )
-    return token
+    if token:
+        return token
+
+    # Fall back to token_source defined in sticker_packs.json
+    try:
+        packs = load_packs()
+    except SystemExit:
+        packs = None
+    src = (packs or {}).get("token_source")
+    if src:
+        return _resolve_token_source(src)
+
+    raise SystemExit(
+        "Bot token not resolved.\n"
+        "Either:\n"
+        "  1. Export TELEGRAM_BOT_TOKEN env var, or\n"
+        "  2. Add a `token_source` block to sticker_packs.json "
+        "(see sticker_packs.example.json / README)."
+    )
+
+
+def _resolve_token_source(src: dict) -> str:
+    """Run a configured token source. Supported types: ``command``, ``env``."""
+    kind = src.get("type", "")
+
+    if kind == "env":
+        name = src.get("name", "TELEGRAM_BOT_TOKEN")
+        token = os.environ.get(name, "").strip()
+        if not token:
+            raise SystemExit(f"token_source env var '{name}' is empty")
+        return token
+
+    if kind == "command":
+        cmd = src.get("command", "")
+        if not cmd:
+            raise SystemExit("token_source.command is empty")
+        try:
+            r = subprocess.run(
+                cmd, shell=True, capture_output=True, text=True, timeout=15,
+            )
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"token_source command timed out: {cmd[:80]}")
+        if r.returncode != 0:
+            raise SystemExit(
+                f"token_source command failed (exit {r.returncode}): "
+                f"{(r.stderr or '').strip()[:200]}"
+            )
+        token = (r.stdout or "").strip()
+        if not token:
+            raise SystemExit("token_source command returned empty stdout")
+        return token
+
+    raise SystemExit(f"unknown token_source.type: {kind!r}")
 
 
 def load_packs() -> dict:
@@ -229,6 +286,31 @@ def cmd_refresh(args: argparse.Namespace) -> None:
     }, ensure_ascii=False))
 
 
+def cmd_inspect(args: argparse.Namespace) -> None:
+    """One-shot getStickerSet for a pack short_name.
+
+    Useful when you've just created a pack and want to enumerate its
+    file_unique_id values to build sticker_packs.json — no config required
+    beyond a resolvable token.
+    """
+    r = api_get("getStickerSet", {"name": args.pack_short_name})
+    if not r.get("ok"):
+        raise SystemExit(f"getStickerSet failed: {r}")
+    out = [
+        {
+            "i": i + 1,
+            "emoji": s.get("emoji", ""),
+            "file_unique_id": s["file_unique_id"],
+        }
+        for i, s in enumerate(r["result"]["stickers"])
+    ]
+    print(json.dumps({
+        "pack_short_name": args.pack_short_name,
+        "count": len(out),
+        "stickers": out,
+    }, ensure_ascii=False, indent=2))
+
+
 def main() -> None:
     p = argparse.ArgumentParser(
         prog="sticker",
@@ -250,6 +332,13 @@ def main() -> None:
     p_refresh = sub.add_parser("refresh", help="Refresh getStickerSet cache for a pack")
     p_refresh.add_argument("--pack")
     p_refresh.set_defaults(func=cmd_refresh)
+
+    p_inspect = sub.add_parser(
+        "inspect",
+        help="List file_unique_ids for a pack by short_name (no config required)",
+    )
+    p_inspect.add_argument("pack_short_name")
+    p_inspect.set_defaults(func=cmd_inspect)
 
     args = p.parse_args()
     args.func(args)

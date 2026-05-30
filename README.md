@@ -47,14 +47,59 @@ sticker_cache.json           ← 自動生成キャッシュ (.gitignored)
 
 [@BotFather](https://t.me/BotFather) で `/newbot` してトークンを取得。
 
+トークンの渡し方は **2通り** (どちらでもOK):
+
+#### a. 環境変数 (一番手軽)
+
 ```sh
 export TELEGRAM_BOT_TOKEN=123456789:AAH…
 ```
 
-スクリプトは `os.environ["TELEGRAM_BOT_TOKEN"]` だけを見る。
-ファイル読み込みはしない (シェルや呼び出し側で env に入れて渡す方針)。
+#### b. Secret manager から動的取得 (推奨、本番運用向き)
 
-`.env` ファイルが好きなら `python-dotenv` 等でシェル側で読み込んでから実行。
+`sticker_packs.json` に `token_source` ブロックを置けば、任意のシェルコマンドを
+実行して stdout を token として使う。お好みの secret manager に繋がる:
+
+```jsonc
+// Bitwarden
+"token_source": {
+  "type": "command",
+  "command": "bw get item 'telegram-bot' --field token"
+}
+
+// 1Password
+"token_source": {
+  "type": "command",
+  "command": "op read 'op://Personal/telegram-bot/token'"
+}
+
+// AWS Secrets Manager
+"token_source": {
+  "type": "command",
+  "command": "aws secretsmanager get-secret-value --secret-id telegram-bot --query SecretString --output text"
+}
+
+// gopass
+"token_source": {
+  "type": "command",
+  "command": "gopass show -o telegram/bot/token"
+}
+
+// macOS Keychain
+"token_source": {
+  "type": "command",
+  "command": "security find-generic-password -s telegram-bot -w"
+}
+
+// 任意のスクリプト
+"token_source": {
+  "type": "command",
+  "command": "./fetch-telegram-token.sh"
+}
+```
+
+env var が設定されていれば優先される (両方書いてあっても env が勝つ)。
+`sticker_packs.example.json` に上記全部の雛形が入ってる。
 
 ### 2. スタンプパックを用意
 
@@ -67,17 +112,18 @@ export TELEGRAM_BOT_TOKEN=123456789:AAH…
 cp sticker_packs.example.json sticker_packs.json
 ```
 
-`sticker_packs.json` の値を埋める。`file_unique_id` は最初 dummy で OK ——
-`python sticker.py refresh` を 1 回叩くと `sticker_cache.json` が生まれ、
-そこから手動でコピペできる。あるいは `getStickerSet` を直接叩いて取得:
+`sticker_packs.json` の値を埋める。`file_unique_id` の取得は `inspect`
+サブコマンドで一発:
 
 ```sh
-curl "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getStickerSet?name=YourPackShortName" \
-  | python -c "import json,sys; d=json.load(sys.stdin); print(json.dumps([{'emoji':s.get('emoji'),'file_unique_id':s['file_unique_id']} for s in d['result']['stickers']], ensure_ascii=False, indent=2))"
+python sticker.py inspect YourPackShortName
 ```
 
-返ってきた `file_unique_id` を「これは happy のスタンプ」みたいに自分でタグ付け
-して `tags` に入れる。
+→ パック内全スタンプの emoji と file_unique_id が順番付きで返る。これを見ながら
+「1番目は happy、2番目は sad」みたいに自分でタグ付けして `tags` に入れる。
+
+token は env でも `token_source` でも、どちらが設定されてればOK
+(`sticker_packs.json` がまだ無くて token_source が読めなくても、env があれば動く)。
 
 ### 4. 送信テスト
 
